@@ -101,6 +101,28 @@ input:focus{outline:none;border-color:var(--brand)}
 .hc .foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hc .tag{font-size:13px;padding:4px 12px}
 .reorder-hint{color:var(--muted);font-size:13px;margin:-6px 0 12px}
+/* تبويبا السجل */
+.htabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px;margin-bottom:14px}
+.htabs button{border:0;background:none;font:inherit;font-weight:700;font-size:15px;color:var(--muted);padding:10px 4px;border-radius:12px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
+.htabs button.on{background:var(--brand);color:#fff;box-shadow:0 6px 14px rgba(67,56,202,.28)}
+.htabs .cnt{font-size:12px;min-width:22px;padding:1px 6px;border-radius:9px;background:var(--brand-soft);color:var(--brand)}
+.htabs button.on .cnt{background:rgba(255,255,255,.25);color:#fff}
+.hc .acts2{display:flex;gap:8px}
+.buy{background:var(--ok-soft);border:0;color:var(--ok);font:inherit;font-weight:700;font-size:14px;padding:6px 14px;border-radius:10px;cursor:pointer}
+.hc.bought{border-right-color:var(--ok);background:linear-gradient(0deg,var(--ok-soft),var(--ok-soft)) padding-box,var(--card)}
+.hc.bought .title small{color:var(--ok);font-weight:700}
+.hc.leaving{animation:leave .45s ease forwards}
+@keyframes leave{to{opacity:0;transform:translateX(-40px) scale(.96)}}
+.hc.arrive{animation:arrive .5s cubic-bezier(.3,1.3,.5,1) both}
+@keyframes arrive{from{opacity:0;transform:translateY(-12px) scale(.97)}to{opacity:1;transform:none}}
+.undo{background:none;border:1px solid var(--line);color:var(--muted);font:inherit;font-weight:700;font-size:13px;padding:6px 12px;border-radius:10px;cursor:pointer}
+.spent[hidden]{display:none}
+.spent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:14px}
+.spent div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;text-align:center}
+.spent b{display:block;font-size:20px;font-weight:800;color:var(--ok)}
+.spent small{color:var(--muted);font-size:13px}
+.btn.buyres{background:var(--ok);margin-bottom:10px}
+.btn.buyres.done{background:var(--ok-soft);color:var(--ok)}
 .meta{display:flex;justify-content:space-between;color:var(--muted);font-size:14px;margin-bottom:12px}
 .gate{display:inline-block;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:13px;padding:3px 10px;border-radius:20px;margin-bottom:10px}
 .q{font-size:21px;font-weight:700;margin:0 0 6px}
@@ -200,6 +222,7 @@ h3{margin:0 0 12px;font-size:17px}
     <div class="card"><h3>الأرقام</h3><div class="facts" id="facts"></div></div>
     <div class="card"><h3>البوابات</h3><div class="gates" id="gates"></div></div>
     <div class="card"><h3>نصائح</h3><div id="tips"></div></div>
+    <button class="btn buyres" id="buyRes" type="button">🛍️ اشتريته</button>
     <div class="row">
       <button class="btn" id="again" type="button">قرار جديد</button>
     </div>
@@ -207,7 +230,8 @@ h3{margin:0 0 12px;font-size:17px}
 
   <!-- 5. السجل -->
   <section class="screen" id="s-hist">
-    <h3 style="margin:0 0 4px">قراراتك السابقة</h3>
+    <div class="htabs" id="htabs"><button type="button" data-tab="dec">قراراتي <span class="cnt" id="cntDec"></span></button><button type="button" data-tab="buy">🛍️ مشترياتي <span class="cnt" id="cntBuy"></span></button></div>
+    <div class="spent" id="spent" hidden></div>
     <p class="reorder-hint" id="reorderHint"><span id="orderLabel"></span> · اسحب ⠿ لتغيير الترتيب
       <button class="link" id="resetOrder" type="button" hidden style="font-size:13px;padding:0 4px">↺ الرجوع لترتيب النقاط</button></p>
     <div class="hcards" id="histList"></div>
@@ -480,13 +504,36 @@ function result(){
     net:net, pu:net/uses, d:new Date().toISOString().slice(0,10)};
   const at = editId ? hist.findIndex(h => h.id === editId) : -1;
   // القرار المعدّل يبقى في مكانه من الترتيب، والجديد يُضاف في الأعلى
-  if (at >= 0){ rec.e = 1; hist[at] = rec; } else hist.unshift(rec);
+  if (at >= 0){ rec.e = 1; if (hist[at].b){ rec.b = 1; rec.bd = hist[at].bd; } hist[at] = rec; } else hist.unshift(rec);
+  lastId = rec.id; paintBuyRes(!!rec.b);
   if (at >= 0) setTimeout(() => toast('✏️ تم تحديث القرار'), 300);
   editId = null;
-  store.set('qarar_hist', hist.slice(0,50));
+  store.set('qarar_hist', hist.slice(0,300));
   show('s-res');
 }
 $('again').onclick = () => goItem();
+
+// ===== الشراء: نقل القرار إلى «مشترياتي» =====
+let lastId = null, histTab = 'dec';
+function setBought(id, on){
+  const hist = store.get('qarar_hist', []), h = hist.find(x => x.id === id);
+  if (!h) return null;
+  if (on){ h.b = 1; h.bd = new Date().toISOString().slice(0,10); } else { delete h.b; delete h.bd; }
+  store.set('qarar_hist', hist);
+  return h;
+}
+function paintBuyRes(on){
+  const b = $('buyRes');
+  b.classList.toggle('done', on);
+  b.textContent = on ? '✓ في مشترياتي · إلغاء' : '🛍️ اشتريته';
+}
+$('buyRes').onclick = () => {
+  if (!lastId) return;
+  const h = setBought(lastId, !$('buyRes').classList.contains('done'));
+  if (!h) return;
+  paintBuyRes(!!h.b);
+  toast(h.b ? '🛍️ أُضيف إلى مشترياتي' : '↺ أُلغي الشراء');
+};
 
 // السجل
 const TAGS = {ok:['اشترِ','v-ok'], wait:['أجّل حالياً','v-wait'], no:['لا تشترِ','v-no']};
@@ -494,7 +541,16 @@ $('histBtn').onclick = () => {
   const cur = document.querySelector('.screen.on');
   if (cur && cur.id !== 's-hist') prevScreen = cur.id;
   // الترتيب حسب النقاط من الأعلى إلى الأدنى، وعند التساوي الأحدث أولاً
-  const hist = orderedHist();
+  const all = orderedHist();
+  const buys = all.filter(h => h.b).sort((a, b) => (b.bd || '').localeCompare(a.bd || '') || (b.id - a.id));
+  const hist = histTab === 'buy' ? buys : all.filter(h => !h.b);
+  $('cntDec').innerHTML = iso(all.length - buys.length);
+  $('cntBuy').innerHTML = iso(buys.length);
+  document.querySelectorAll('#htabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === histTab));
+  const month = new Date().toISOString().slice(0,7);
+  $('spent').hidden = histTab !== 'buy' || !buys.length;
+  $('spent').innerHTML = '<div><b>' + fmt(buys.reduce((t, h) => t + h.p, 0)) + ' دج</b><small>مجموع مشترياتي</small></div>' +
+    '<div><b>' + fmt(buys.filter(h => (h.bd || '').slice(0,7) === month).reduce((t, h) => t + h.p, 0)) + ' دج</b><small>هذا الشهر</small></div>';
   const manual = !!store.get('qarar_order', null);
   $('orderLabel').textContent = manual ? 'ترتيبك اليدوي' : 'مرتبة حسب النقاط، من الأعلى إلى الأدنى';
   $('resetOrder').hidden = !manual;
@@ -502,21 +558,39 @@ $('histBtn').onclick = () => {
   hist.forEach((h,i) => { if (!h.id){ h.id = Date.now() - i - 1; fixed = true; } });
   if (fixed) store.set('qarar_hist', hist);
   const COLS = {ok:'var(--ok)', wait:'var(--wait)', no:'var(--no)'};
-  $('reorderHint').hidden = hist.length < 2;
+  $('reorderHint').hidden = histTab === 'buy' || hist.length < 2;
   $('histList').innerHTML = hist.length ? hist.map(h => {
     const mini = h.net !== undefined
       ? '<span>التكلفة الحقيقية <b>' + fmt(h.net) + ' دج</b></span><span>للاستعمال <b>' + fmt(h.pu) + ' دج</b></span>' : '';
-    return '<div class="hc k-' + h.k + '" data-id="' + h.id + '">' +
-      '<div class="top"><span class="grip" aria-label="اسحب لتحريك البطاقة">⠿</span>' +
-      '<div class="title"><b>' + esc(h.n) + '</b><small>' + fmt(h.p) + ' دج · ' + iso(h.d) + (h.e ? ' · معدّل' : '') + '</small></div>' +
+    const buyTab = histTab === 'buy';
+    return '<div class="hc k-' + h.k + (buyTab ? ' bought' : '') + '" data-id="' + h.id + '">' +
+      '<div class="top">' + (buyTab ? '' : '<span class="grip" aria-label="اسحب لتحريك البطاقة">⠿</span>') +
+      '<div class="title"><b>' + esc(h.n) + '</b><small>' + fmt(h.p) + ' دج · ' + (buyTab ? '🛍️ اشتريته ' + iso(h.bd || h.d) : iso(h.d) + (h.e ? ' · معدّل' : '')) + '</small></div>' +
       '<div class="ring" style="--p:' + h.s + ';--c:' + COLS[h.k] + '"><span>' + iso(h.s) + '</span></div></div>' +
       (mini ? '<div class="mini">' + mini + '</div>' : '<div style="height:12px"></div>') +
       '<div class="foot"><span class="tag ' + TAGS[h.k][1] + '">' + TAGS[h.k][0] + '</span>' +
-      '<button class="ed" type="button" data-id="' + h.id + '">✏️ تعديل</button></div></div>';
-  }).join('') : '<div class="card"><p class="empty">لا توجد قرارات بعد.</p></div>';
+      '<span class="acts2">' + (buyTab ? '<button class="undo" type="button" data-unbuy="' + h.id + '">↺ إلغاء الشراء</button>'
+        : '<button class="buy" type="button" data-buy="' + h.id + '">🛍️ اشتريته</button>') +
+      '<button class="ed" type="button" data-id="' + h.id + '">✏️ تعديل</button></span></div></div>';
+  }).join('') : '<div class="card"><p class="empty">' + (histTab === 'buy' ? 'لا مشتريات بعد. اضغط «🛍️ اشتريته» على أي قرار لتنقله إلى هنا.' : 'لا توجد قرارات بعد.') + '</p></div>';
+  if (animateIn){ $('histList').querySelectorAll('.hc').forEach((c, i) => { c.style.animationDelay = (i * 45) + 'ms'; c.classList.add('arrive'); }); animateIn = false; }
   show('s-hist');
 };
+let animateIn = false;
+$('htabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b || b.dataset.tab === histTab) return; histTab = b.dataset.tab; animateIn = true; $('histBtn').onclick(); };
 $('histList').onclick = e => {
+  const bb = e.target.closest('[data-buy],[data-unbuy]');
+  if (bb){
+    const id = +(bb.dataset.buy || bb.dataset.unbuy), on = !!bb.dataset.buy;
+    const card = bb.closest('.hc');
+    card.classList.add('leaving');
+    setTimeout(() => {
+      setBought(id, on);
+      toast(on ? '🛍️ أُضيف إلى مشترياتي' : '↺ رجع إلى قراراتي');
+      $('histBtn').onclick();
+    }, 380);
+    return;
+  }
   const b = e.target.closest('.ed'); if (!b) return;
   const h = store.get('qarar_hist', []).find(x => String(x.id) === b.dataset.id);
   if (h) goItem(h);
@@ -560,7 +634,7 @@ $('resetOrder').onclick = () => { store.set('qarar_order', null); try{ localStor
     if (!el || e.pointerId !== pid) return;
     el.classList.remove('dragging'); el.style.transform = '';
     const ids = [...list.querySelectorAll('.hc')].map(c => +c.dataset.id);
-    const before = orderedHist().map(h => h.id);
+    const before = orderedHist().filter(h => !h.b).map(h => h.id);
     if (ids.join() !== before.join()){ store.set('qarar_order', ids); $('histBtn').onclick(); toast('↕️ تم حفظ الترتيب'); }
     el = null; pid = null;
   };
